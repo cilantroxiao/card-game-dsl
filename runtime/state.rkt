@@ -1,0 +1,112 @@
+#lang racket
+;; Game state: the players and the contents of every zone.
+;;
+;; State is immutable. `move` (move.rkt) returns a new state and leaves the old
+;; one untouched. Each zone holds an ordered list of cards; the front of the
+;; list is the top of the zone.
+
+(require "errors.rkt" "deck-type.rkt" "game.rkt")
+
+(provide (struct-out game-state)
+         new-game
+         zone
+         zone-refs
+         check-zone-ref
+         cards-in
+         all-cards
+         visible-to?
+         zone-ref->string)
+
+;; zones: immutable hash from zone-ref to list of cards (top first)
+(struct game-state (def players zones) #:transparent)
+
+;; (new-game def n-players [names]) -> game-state with every card, in canonical
+;; order, in the game's initial zone and every other zone empty.
+(define (new-game def n-players [names #f])
+  (unless (game-def? def) (raise-argument-error 'new-game "game-def?" def))
+  (unless (exact-nonnegative-integer? n-players)
+    (raise-argument-error 'new-game "exact-nonnegative-integer?" n-players))
+  (define lo (game-def-min-players def))
+  (define hi (game-def-max-players def))
+  (unless (<= lo n-players hi)
+    (raise-card-game-error exn:card-game:player-count 'new-game
+                           "~a needs between ~a and ~a players, got ~a"
+                           (game-def-name def) lo hi n-players))
+  (when (and names (not (and (list? names) (= (length names) n-players) (andmap string? names))))
+    (raise-argument-error 'new-game (format "(listof string?) of length ~a" n-players) names))
+  (define players
+    (for/list ([i (in-range n-players)])
+      (player i (if names (list-ref names i) (format "Player ~a" (add1 i))))))
+  (define empty-zones
+    (for/hash ([r (in-list (enumerate-zone-refs def players))])
+      (values r '())))
+  (game-state def
+              players
+              (hash-set empty-zones
+                        (zone-ref (game-def-initial-zone def) #f)
+                        (build-deck (game-def-deck-type def)))))
+
+;; Every concrete zone, in declaration order, per-player zones by player index.
+(define (enumerate-zone-refs def players)
+  (for*/list ([z (in-list (game-def-zones def))]
+              [owner (in-list (if (eq? (zone-decl-scope z) 'shared)
+                                  '(#f)
+                                  (map player-index players)))])
+    (zone-ref (zone-decl-name z) owner)))
+
+(define (zone-refs st)
+  (enumerate-zone-refs (game-state-def st) (game-state-players st)))
+
+;; Raise a card-game error unless r names a zone that exists in st; return r.
+(define (check-zone-ref who st r)
+  (unless (zone-ref? r) (raise-argument-error who "zone-ref?" r))
+  (unless (hash-has-key? (game-state-zones st) r)
+    (define def (game-state-def st))
+    (define decl (game-def-zone def (zone-ref-name r)))
+    (define owner (zone-ref-owner r))
+    (cond
+      [(not decl)
+       (raise-card-game-error exn:card-game:unknown-zone who
+                              "~a has no zone named ~a" (game-def-name def) (zone-ref-name r))]
+      [(and (eq? (zone-decl-scope decl) 'shared) owner)
+       (raise-card-game-error exn:card-game:unknown-zone who
+                              "zone ~a is shared, so it cannot belong to player ~e"
+                              (zone-ref-name r) owner)]
+      [(not owner)
+       (raise-card-game-error exn:card-game:unknown-zone who
+                              "every player has their own ~a zone; say whose" (zone-ref-name r))]
+      [else
+       (raise-card-game-error exn:card-game:unknown-player who
+                              "there is no player ~e (players are numbered 0 to ~a)"
+                              owner (sub1 (length (game-state-players st))))]))
+  r)
+
+;; (zone st 'deck) or (zone st 'hand player-or-index) -> checked zone-ref
+(define (zone st name [owner #f])
+  (check-zone-ref 'zone st (zone-ref name (if (player? owner) (player-index owner) owner))))
+
+(define (cards-in st r)
+  (check-zone-ref 'cards-in st r)
+  (hash-ref (game-state-zones st) r))
+
+;; Every card in the game, zone by zone.
+(define (all-cards st)
+  (define zones (game-state-zones st))
+  (for*/list ([r (in-list (zone-refs st))]
+              [c (in-list (hash-ref zones r))])
+    c))
+
+;; Can `viewer` (a player, a player index, or #f for nobody in particular)
+;; see the cards in zone r?
+(define (visible-to? st r viewer)
+  (check-zone-ref 'visible-to? st r)
+  (define v (if (player? viewer) (player-index viewer) viewer))
+  (case (zone-decl-visibility (game-def-zone (game-state-def st) (zone-ref-name r)))
+    [(public) #t]
+    [(hidden) #f]
+    [(owner) (and v (equal? v (zone-ref-owner r)))]))
+
+(define (zone-ref->string r)
+  (if (zone-ref-owner r)
+      (format "~a of player ~a" (zone-ref-name r) (zone-ref-owner r))
+      (format "~a" (zone-ref-name r))))

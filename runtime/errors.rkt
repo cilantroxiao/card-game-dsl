@@ -1,0 +1,56 @@
+#lang racket
+;; Errors raised by the card-game runtime.
+;;
+;; Every runtime error is an exn:card-game, so callers can catch them all at
+;; once, and each kind of error has its own subtype so tests (and later the
+;; surface language) can tell which rule was broken.
+
+(provide (struct-out exn:card-game)
+         (struct-out exn:card-game:definition)
+         (struct-out exn:card-game:unknown-attribute)
+         (struct-out exn:card-game:unknown-attribute-value)
+         (struct-out exn:card-game:unknown-zone)
+         (struct-out exn:card-game:unknown-player)
+         (struct-out exn:card-game:player-count)
+         (struct-out exn:card-game:move-not-allowed)
+         (struct-out exn:card-game:empty-zone)
+         (struct-out exn:card-game:card-not-in-zone)
+         (struct-out exn:card-game:duplicate-card)
+         raise-card-game-error
+         raise-definition-error)
+
+(struct exn:card-game exn:fail ())
+
+;; A deck-type, zone or game definition is malformed in a way not covered by a
+;; more specific error below (missing attribute, empty contains, min > max ...).
+(struct exn:card-game:definition exn:card-game ())
+
+;; Spec §4 (static, checked at runtime for now): unknown attribute name / value.
+(struct exn:card-game:unknown-attribute exn:card-game ())
+(struct exn:card-game:unknown-attribute-value exn:card-game ())
+
+;; Spec §4 (static, checked at runtime for now): unknown zone name.
+(struct exn:card-game:unknown-zone exn:card-game ())
+;; A per-player zone was named for a player who doesn't exist.
+(struct exn:card-game:unknown-player exn:card-game ())
+;; new-game was asked for a player count outside the game's min/max.
+(struct exn:card-game:player-count exn:card-game ())
+
+;; Spec §4 (static, also checked at runtime): move not allowed by the game's
+;; movement rules. Also raised for a move from a zone to itself.
+(struct exn:card-game:move-not-allowed exn:card-game ())
+
+;; Spec §4 (dynamic): move card from an empty zone.
+(struct exn:card-game:empty-zone exn:card-game ())
+;; A move named a card that is not in the source zone.
+(struct exn:card-game:card-not-in-zone exn:card-game ())
+;; A move listed the same card twice (would otherwise duplicate it).
+(struct exn:card-game:duplicate-card exn:card-game ())
+
+;; (raise-card-game-error exn-constructor who format-string arg ...)
+(define (raise-card-game-error make-exn who fmt . args)
+  (raise (make-exn (format "~a: ~a" who (apply format fmt args))
+                   (current-continuation-marks))))
+
+(define (raise-definition-error who fmt . args)
+  (apply raise-card-game-error exn:card-game:definition who fmt args))
