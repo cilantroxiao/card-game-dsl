@@ -20,7 +20,9 @@
          "loop.rkt"
          "view.rkt"
          "choose.rkt"
-         "check.rkt")
+         "check.rkt"
+         "define-deck.rkt"
+         "define-game.rkt")
 
 (provide
  ;; errors
@@ -64,6 +66,10 @@
  make-view view? view-player view-players view-current view-turn view-zones view-vars view-cards
  (struct-out hidden-zone) (struct-out hidden-card)
  option->string
+
+ ;; define-deck and define-game
+ define-deck define-game
+ game? game-definition game-setup game-turn game-end? game-winner play-game
 
  ;; game loop
  run-game

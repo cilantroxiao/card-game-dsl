@@ -20,8 +20,18 @@
 
 (provide check-game (struct-out static-problem))
 
-;; kind: one of the symbols above; message: a sentence describing it
-(struct static-problem (kind message) #:transparent)
+;; kind:    one of the symbols above
+;; message: a sentence describing it
+;; subject: where in the #:uses declaration it comes from, so define-game can
+;;          point at the source:
+;;            (zones i)               the i-th zone
+;;            (moves i) (moves i from) (moves i to)
+;;                                    the i-th move, or one of its zones
+;;            (attributes i)          the i-th attribute's name
+;;            (values i j)            its j-th value
+;;            (deals i) (deals i from) (deals i to)
+;;            (deal-total)            all the deals together
+(struct static-problem (kind message subject) #:transparent)
 
 ;; -> def, or raises exn:card-game:static
 (define (check-game def)
@@ -47,54 +57,62 @@
   (define allowed (game-def-allowed-moves def))
   (define (known-zone? z) (memq z zone-names))
 
-  (define (unknown-zone z where)
+  (define (unknown-zone z where subject)
     (static-problem 'unknown-zone
                     (format "zone ~a (~a) is not a zone of ~a; its zones are ~a"
-                            z where name (join zone-names))))
+                            z where name (join zone-names))
+                    subject))
 
-  ;; unknown zones in a move, or the move itself not being allowed
-  (define (move-problems from to where)
+  ;; unknown zones in a move, or the move itself not being allowed.
+  ;; subject: (moves i) or (deals i)
+  (define (move-problems from to where subject)
     (define bad (filter (negate known-zone?) (remove-duplicates (list from to))))
     (cond
-      [(pair? bad) (for/list ([z (in-list bad)]) (unknown-zone z where))]
+      [(pair? bad)
+       (for/list ([z (in-list bad)])
+         (unknown-zone z where (append subject (list (if (eq? z from) 'from 'to)))))]
       [(or (eq? from to) (member (cons from to) allowed)) '()]
       [else
        (list (static-problem 'move-not-allowed
                              (format "the move ~a -> ~a (~a) is not one of ~a's allowed moves: ~a"
                                      from to where name
                                      (join (for/list ([m (in-list allowed)])
-                                             (format "~a -> ~a" (car m) (cdr m)))))))]))
+                                             (format "~a -> ~a" (car m) (cdr m)))))
+                             subject))]))
 
   (define zone-problems
-    (for/list ([z (in-list (uses-zones u))] #:unless (known-zone? z))
-      (unknown-zone z "in #:uses zones")))
+    (for/list ([z (in-list (uses-zones u))] [i (in-naturals)] #:unless (known-zone? z))
+      (unknown-zone z "in #:uses zones" (list 'zones i))))
 
   (define declared-move-problems
-    (append* (for/list ([m (in-list (uses-moves u))])
-               (move-problems (car m) (cdr m) "in #:uses moves"))))
+    (append* (for/list ([m (in-list (uses-moves u))] [i (in-naturals)])
+               (move-problems (car m) (cdr m) "in #:uses moves" (list 'moves i)))))
 
   (define attribute-problems
     (append*
-     (for/list ([a (in-list (uses-attributes u))])
+     (for/list ([a (in-list (uses-attributes u))] [i (in-naturals)])
        (define attr (car a))
        (cond
          [(not (memq attr (deck-type-attribute-names dt)))
           (list (static-problem 'unknown-attribute
                                 (format "attribute ~a is not an attribute of deck type ~a; its attributes are ~a"
-                                        attr (deck-type-name dt) (join (deck-type-attribute-names dt)))))]
+                                        attr (deck-type-name dt) (join (deck-type-attribute-names dt)))
+                                (list 'attributes i)))]
          [else
           (let ([known (deck-type-attribute-values dt attr)])
-            (for/list ([v (in-list (cdr a))] #:unless (member v known))
+            (for/list ([v (in-list (cdr a))] [j (in-naturals)] #:unless (member v known))
               (static-problem 'unknown-attribute-value
                               (format "~s is not a value of attribute ~a in deck type ~a; its values are ~a"
-                                      v attr (deck-type-name dt) (join known)))))]))))
+                                      v attr (deck-type-name dt) (join known))
+                              (list 'values i j))))]))))
 
   (define deals (uses-deals u))
 
   (define deal-move-problems
-    (append* (for/list ([d (in-list deals)])
+    (append* (for/list ([d (in-list deals)] [i (in-naturals)])
                (move-problems (second d) (third d)
-                              (format "from dealing ~a ~a -> ~a" (first d) (second d) (third d))))))
+                              (format "from dealing ~a ~a -> ~a" (first d) (second d) (third d))
+                              (list 'deals i)))))
 
   (define dealt-each (for/sum ([d (in-list deals)]) (first d)))
   (define most-players (game-def-max-players def))
@@ -108,7 +126,8 @@
                                           dealt-each
                                           (format "~a = ~a" (string-join (map (compose ~a first) deals) " + ")
                                                   dealt-each))
-                                      most-players needed (deck-type-name dt) size)))
+                                      most-players needed (deck-type-name dt) size)
+                              (list 'deal-total)))
         '()))
 
   (append zone-problems declared-move-problems attribute-problems

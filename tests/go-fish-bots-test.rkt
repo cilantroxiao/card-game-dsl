@@ -12,7 +12,7 @@
 ;; A failing game is reported with its seed, so it can be replayed:
 ;;   (play-go-fish n #:seed k #:choosers (bots k n))
 
-(require rackunit "../runtime/main.rkt" "../games/go-fish.rkt" "harness.rkt")
+(require rackunit "../runtime/main.rkt" "../games/go-fish.rkt" (only-in "harness.rkt" attr-multiset))
 
 (define full-deck (attr-multiset (build-deck standard52)))
 
