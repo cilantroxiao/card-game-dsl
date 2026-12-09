@@ -26,9 +26,6 @@ You are seat 0 ("You"); the other seats are bots. On your turn you pick an
 option by number. You see everything the table sees, plus your own hand and
 the cards you draw. Ctrl-D quits.
 
-`racket play-go-fish.rkt [seed]` (or `make play-go-fish`) is a shortcut for
-`racket play.rkt go-fish 3 [seed]`.
-
 Watch bots play one game of each:
 
     make demo                # seed 7
@@ -39,7 +36,6 @@ Watch bots play one game of each:
 - `runtime/`: the runtime and the `define-deck` / `define-game` macros
 - `games/`: Go Fish and Simplified Uno
 - `tests/`: unit, property and random-bot tests
-- `play.rkt`, `play-go-fish.rkt`, `demo.rkt`: the programs above
 
 To add a game to `play.rkt` and the demo, require its file in `play.rkt` and
 add one line to the `games` table.
