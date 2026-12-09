@@ -12,6 +12,8 @@
 ;;     there are), moves of cards chosen with where, group-by and top-of,
 ;;     top-of an empty zone
 ;;   - turn changes: skip-next, reverse-order, end-turn
+;;   - choose: a random player chooses a card (face-down if hidden to them),
+;;     which is then moved; choose with no options
 ;;
 ;; On failure, rackcheck prints the shrunk inputs and this file prints the
 ;; failing step. To replay by hand:
@@ -54,6 +56,9 @@
 (test-case "P4 each action changes only what it should (moves: two zones, cards on top in order; shuffle: same cards; deal: n each from the top; turn changes: no zones)"
   (check-passes (make-config #:tests 200) (scenario-property '(locality))))
 
+(test-case "views: after any sequence of actions, every player sees exactly the zones they may see, and only the size of the rest"
+  (check-passes (make-config #:tests 100) (scenario-property '(views))))
+
 ;; ---------------------------------------------------------------------------
 ;; Turns and the game loop
 
@@ -85,5 +90,5 @@
   (for ([k (in-list '(valid empty-zone card-not-in-zone move-not-allowed duplicate-card
                       forged-card reorder shuffle deal deal-too-many draw draw-too-many
                       where-move group-move top-move top-of-empty
-                      skip-next reverse-order end-turn))])
+                      skip-next reverse-order end-turn chosen-move choose-none))])
     (check-true (> (hash-ref tally k 0) 0) (format "no ~a actions were generated" k))))

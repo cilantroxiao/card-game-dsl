@@ -10,7 +10,8 @@
 ;;   winner: state -> list of players (several for a shared win)
 ;;
 ;; The loop stops when end? is true or the turn limit is reached, whichever
-;; comes first. With #:seed, shuffles are repeatable.
+;; comes first. With #:seed, shuffles and default random choices are
+;; repeatable. #:choosers gives each player a chooser (see choose.rkt).
 
 (require "game.rkt" "state.rkt" "turns.rkt")
 
@@ -22,9 +23,11 @@
 ;; turns:   number of turns played
 (struct game-result (state winners reason turns) #:transparent)
 
-(define (run-game def n-players setup turn end? winner #:seed [seed #f] #:names [names #f])
+(define (run-game def n-players setup turn end? winner
+                  #:seed [seed #f] #:names [names #f] #:choosers [choosers #f])
   (define (play)
-    (let loop ([st (expect-state 'setup (setup (new-game def n-players names)))])
+    (let loop ([st (expect-state 'setup
+                                 (setup (new-game def n-players names #:choosers choosers)))])
       (cond
         [(end? st) (finish st 'end-condition)]
         [(turn-limit-reached? st) (finish st 'turn-limit)]

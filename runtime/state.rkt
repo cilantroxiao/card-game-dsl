@@ -27,12 +27,18 @@
 ;; skips:     how many players the next end-turn passes over
 ;; turn:      number of turns completed
 ;; vars:      immutable hash of game variables
-(struct game-state (def players zones order current direction skips turn vars) #:transparent)
+;; choosers:  immutable hash from player index to that player's chooser; a
+;;            player with no entry uses the default random chooser (choose.rkt)
+(struct game-state (def players zones order current direction skips turn vars choosers)
+  #:transparent)
 
-;; (new-game def n-players [names]) -> game-state with every card, in canonical
-;; order, in the game's initial zone and every other zone empty. Player 0 goes
-;; first, play goes forward, and the variables have their starting values.
-(define (new-game def n-players [names #f])
+;; (new-game def n-players [names] #:choosers [choosers]) -> game-state with
+;; every card, in canonical order, in the game's initial zone and every other
+;; zone empty. Player 0 goes first, play goes forward, and the variables have
+;; their starting values.
+;;   choosers: #f, or a list with one entry per player, each a chooser or #f
+;;             (#f means the default random chooser)
+(define (new-game def n-players [names #f] #:choosers [choosers #f])
   (unless (game-def? def) (raise-argument-error 'new-game "game-def?" def))
   (unless (exact-nonnegative-integer? n-players)
     (raise-argument-error 'new-game "exact-nonnegative-integer?" n-players))
@@ -44,6 +50,12 @@
                            (game-def-name def) lo hi n-players))
   (when (and names (not (and (list? names) (= (length names) n-players) (andmap string? names))))
     (raise-argument-error 'new-game (format "(listof string?) of length ~a" n-players) names))
+  (when (and choosers
+             (not (and (list? choosers) (= (length choosers) n-players)
+                       (andmap (λ (c) (or (not c) (procedure? c))) choosers))))
+    (raise-argument-error 'new-game
+                          (format "(listof (or/c procedure? #f)) of length ~a" n-players)
+                          choosers))
   (define players
     (for/list ([i (in-range n-players)])
       (player i (if names (list-ref names i) (format "Player ~a" (add1 i))))))
@@ -61,7 +73,11 @@
               0
               0
               (for/hasheq ([v (in-list (game-def-vars def))])
-                (values (car v) (cdr v)))))
+                (values (car v) (cdr v)))
+              (for/hasheqv ([c (in-list (or choosers '()))]
+                            [i (in-naturals)]
+                            #:when c)
+                (values i c))))
 
 ;; Every concrete zone, in declaration order, per-player zones by player index.
 (define (enumerate-zone-refs def players)

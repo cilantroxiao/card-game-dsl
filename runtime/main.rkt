@@ -17,7 +17,9 @@
          "move.rkt"
          "turns.rkt"
          "builtins.rkt"
-         "loop.rkt")
+         "loop.rkt"
+         "view.rkt"
+         "choose.rkt")
 
 (provide
  ;; errors
@@ -51,6 +53,12 @@
 
  ;; built-ins
  shuffle deal draw count top-of where group-by values-of
+
+ ;; choose, choosers, and what a chooser sees
+ choose set-chooser random-chooser scripted-chooser human-chooser
+ make-view view? view-player view-players view-current view-turn view-zones view-vars view-cards
+ (struct-out hidden-zone) (struct-out hidden-card)
+ option->string
 
  ;; game loop
  run-game

@@ -18,6 +18,8 @@
          (struct-out exn:card-game:duplicate-card)
          (struct-out exn:card-game:not-enough-cards)
          (struct-out exn:card-game:undefined-name)
+         (struct-out exn:card-game:no-options)
+         (struct-out exn:card-game:bad-choice)
          raise-card-game-error
          raise-definition-error)
 
@@ -56,6 +58,13 @@
 ;; Spec §4 (static, checked at runtime for now): undefined name. Raised for a
 ;; game variable the game didn't declare.
 (struct exn:card-game:undefined-name exn:card-game ())
+
+;; Spec §4 (dynamic): choose with no options.
+(struct exn:card-game:no-options exn:card-game ())
+;; A chooser gave an answer that isn't one of the options: a scripted answer
+;; that matches none of them, a script that ran out, or no input left for a
+;; human chooser.
+(struct exn:card-game:bad-choice exn:card-game ())
 
 ;; (raise-card-game-error exn-constructor who format-string arg ...)
 (define (raise-card-game-error make-exn who fmt . args)

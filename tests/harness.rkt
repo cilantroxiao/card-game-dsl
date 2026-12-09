@@ -172,7 +172,7 @@
   (define refs (scenario-refs sc))
   (define routes (scenario-routes sc))
   (define players (game-state-players st))
-  (case (modulo kind 20)
+  (case (modulo kind 22)
     [(0 1 2 3 4 5 6 7)
      ;; a random non-empty subset of a zone, in random order, along a rule
      (and (pair? movable)
@@ -304,13 +304,29 @@
                       (λ (s) (top-of s z) s)
                       exn:card-game:empty-zone?
                       #f))))]
-    [else
+    [(18 19)
      ;; turn order changes, which must not touch any zone
      (let-values ([(k op) (case (modulo a 3)
                             [(0) (values 'skip-next skip-next)]
                             [(1) (values 'reverse-order reverse-order)]
                             [else (values 'end-turn end-turn)])])
-       (action k (format "~a" k) op #f (λ (st st2) (changed-zone st st2 '()))))]))
+       (action k (format "~a" k) op #f (λ (st st2) (changed-zone st st2 '()))))]
+    [(20)
+     ;; a random player chooses a card from a zone (face-down if they can't
+     ;; see it), then it is moved along a rule
+     (and (pair? movable)
+          (let* ([p (pick movable a)]
+                 [chooser (pick players b)]
+                 [picked (with-seed c (λ () (choose st chooser (src-of p))))])
+            (move-action 'chosen-move (car p) (cdr p) (list picked) #f)))]
+    [else
+     ;; choose with no options
+     (let ([p (pick players a)])
+       (action 'choose-none
+               (format "choose-none: ~a chooses from nothing" (player-name p))
+               (λ (s) (choose s p '()) s)
+               exn:card-game:no-options?
+               #f))]))
 
 ;; ---------------------------------------------------------------------------
 ;; Properties
@@ -397,8 +413,24 @@
                      (zone-ref->string d) n)))
       (changed-zone st st2 (cons from dsts))))
 
+;; Views: for every player and zone, the player's view shows exactly the
+;; zone's cards if they may see it, and only its size otherwise.
+(define (view-failure st)
+  (for/or ([p (in-list (game-state-players st))])
+    (define v (make-view st p))
+    (for/or ([r (in-list (zone-refs st))])
+      (define shown (view-cards v r))
+      (define cs (cards-in st r))
+      (cond
+        [(visible-to? st r p)
+         (and (not (equal? shown cs))
+              (format "[views] ~a's view of ~a is not its cards" (player-name p) (zone-ref->string r)))]
+        [(not (equal? shown (hidden-zone (length cs))))
+         (format "[views] ~a can see into ~a" (player-name p) (zone-ref->string r))]
+        [else #f]))))
+
 ;; Run steps against the scenario, checking the properties named in `checks`
-;; (any of 'conservation 'locality 'errors) after every action. Returns #f if
+;; (any of 'conservation 'locality 'errors 'views) after every action. Returns #f if
 ;; all held, otherwise a string describing the first failure. An action that
 ;; raises leaves the state as it was; one that succeeds is kept even if it
 ;; should have failed, so later steps still exercise conservation.
@@ -424,7 +456,9 @@
                                (game-state? r)
                                ((action-local act) st st2))
                           (and (memq 'conservation checks)
-                               (conservation-failure st2 ms0 n)))])
+                               (conservation-failure st2 ms0 n))
+                          (and (memq 'views checks)
+                               (view-failure st2)))])
                 (if failure
                     (format "~a\n  step ~a, ~a\n  ~a"
                             (scenario-description sc) i (action-desc act) failure)
