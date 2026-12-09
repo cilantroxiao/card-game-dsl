@@ -5,21 +5,28 @@
 ;;   racket play.rkt uno 3
 ;;   racket play.rkt go-fish 4 42
 ;;
-;; Players defaults to 3. The seed defaults to a random one and is printed at
+;; Players defaults to 3 (or the nearest number the game allows). The seed defaults to a random one and is printed at
 ;; the start, so the same deal (and the same bot choices) can be played again.
 ;; Seat 0 is you; the other seats are bots. Ctrl-D quits.
 ;;
 ;; demo.rkt and play-go-fish.rkt use the pieces below too.
 
-(require "runtime/main.rkt" "games/go-fish.rkt" "games/uno.rkt")
+(require "runtime/main.rkt" "games/go-fish.rkt" "games/uno.rkt" "games/draw-race.rkt")
 
-(provide games narrator report bots play-main)
+(provide games default-players narrator report bots play-main)
 
 ;; name, game, and the parameter the game reports what happens through.
-;; Adding a game is one line here (plus requiring its file above).
+;; Adding a game is one line here (plus requiring its file above). A game
+;; with no log gets a parameter that ignores messages.
 (define games
   (list (list "go-fish" go-fish-game current-go-fish-log)
-        (list "uno" simplified-uno current-uno-log)))
+        (list "uno" simplified-uno current-uno-log)
+        (list "draw-race" draw-race (make-parameter void))))
+
+;; 3 players, or the nearest number the game allows
+(define (default-players g)
+  (define def (game-definition g))
+  (max (game-def-min-players def) (min 3 (game-def-max-players def))))
 
 (define bot-names '("Bob" "John" "Mia" "Raj" "Sue" "Tom" "Uma" "Vic" "Wen"))
 
@@ -89,7 +96,7 @@
   (define lo (game-def-min-players def))
   (define hi (game-def-max-players def))
   (define n
-    (let ([v (if (>= (length args) 2) (string->number (second args)) 3)])
+    (let ([v (if (>= (length args) 2) (string->number (second args)) (default-players g))])
       (unless (and (exact-integer? v) (<= lo v hi))
         (fail "~a needs ~a to ~a players, got ~a" name lo hi
               (if (>= (length args) 2) (second args) v)))

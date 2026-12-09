@@ -1,6 +1,6 @@
 #lang racket
 ;; demo.rkt: one narrated game of every game in play.rkt's table, each played
-;; by three bots that choose at random. The seed is fixed, so the games are
+;; by bots that choose at random (3, or as many as the game allows). The seed is fixed, so the games are
 ;; the same every run.
 ;;
 ;;   make demo        (or: racket demo.rkt)
@@ -20,7 +20,9 @@
 
   (for ([entry (in-list games)])
     (match-define (list name g log) entry)
-    (printf "=== ~a: Ana, Bo and Cy (all bots), seed ~a ===\n" name seed)
+    (define n (default-players g))
+    (define names (take '("Ana" "Bo" "Cy") n))
+    (printf "=== ~a: ~a (all bots), seed ~a ===\n" name (string-join names ", ") seed)
     (report (parameterize ([log (narrator #f)])
-              (play-game g 3 #:seed seed #:names '("Ana" "Bo" "Cy") #:choosers (bots seed 3))))
+              (play-game g n #:seed seed #:names names #:choosers (bots seed n))))
     (newline)))
