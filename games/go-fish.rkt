@@ -74,14 +74,9 @@
   (allowed-moves [deck -> hand]
                  [hand -> hand]
                  [hand -> pairs])
-  ;; What the code below uses. Shuffling (deck to itself) needs no move entry;
-  ;; dealing 7 also covers deck -> hand.
-  (uses #:zones (deck hand pairs)
-        #:moves ([deck -> hand]      ; draw
-                 [hand -> hand]      ; asked cards change hands
-                 [hand -> pairs])    ; put down pairs
-        #:attributes ([rank])
-        #:deals ([7 deck hand]))
+  ;; No uses clause: define-game reads what the code below uses (zones deck,
+  ;; hand, pairs; moves deck -> hand, hand -> hand, hand -> pairs; dealing 7
+  ;; from deck to hand; attribute rank) and checks it while compiling.
 
   (setup (st)
     (define deck (zone st 'deck))

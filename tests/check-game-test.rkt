@@ -42,6 +42,10 @@
 (test-case "moving a zone to itself needs no allowed move"
   (check-equal? (kinds (game-using (make-uses #:moves '((deck . deck))))) '()))
 
+(test-case "a per-player zone to the same zone name is one player's to another's, and needs a rule"
+  ;; hand is per-player and hand -> hand isn't allowed here
+  (check-equal? (kinds (game-using (make-uses #:moves '((hand . hand))))) '(move-not-allowed)))
+
 (test-case "dealing exactly the whole deck is fine"
   ;; 13 x 4 players = 52
   (check-equal? (kinds (game-using (make-uses #:deals '((13 deck hand))))) '())

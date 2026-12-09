@@ -73,9 +73,11 @@
                       (allowed-moves [deck -> hand] [hand -> discard])
                       (uses #:zones (deck hand discard) #:deals ([1 deck hand]))
                       (setup (st) (deal st 1 (zone st 'deck) 'hand))
-                      ;; hand -> discard is allowed but not declared
+                      ;; hand -> discard is allowed but not declared. The zone name
+                      ;; is computed, so define-game can't infer the move.
                       (turn (st) (let ([h (zone st 'hand (current-player st))])
-                                   (move st (top-of st h) h (zone st 'discard))))
+                                   (move st (top-of st h) h
+                                         (zone st (string->symbol "discard")))))
                       (end-when (st) #f)
                       (winner (st) '())))
   (check-exn exn:card-game:undeclared-move? (λ () (play-game g 2))))

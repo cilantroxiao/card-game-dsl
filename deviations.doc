@@ -1,3 +1,4 @@
 Deviations
 
-- checking game termination
+- One big deviation was determining game termination. Originally in my document, I stated "win conditions must actually be reachable" and "games must always end".
+I quickly found when designing this DSL that these were not easy to guarantee. 

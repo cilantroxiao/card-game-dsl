@@ -56,6 +56,8 @@
   (define zone-names (map zone-decl-name (game-def-zones def)))
   (define allowed (game-def-allowed-moves def))
   (define (known-zone? z) (memq z zone-names))
+  (define (shared? z)
+    (eq? 'shared (zone-decl-scope (findf (λ (d) (eq? (zone-decl-name d) z)) (game-def-zones def)))))
 
   (define (unknown-zone z where subject)
     (static-problem 'unknown-zone
@@ -71,7 +73,9 @@
       [(pair? bad)
        (for/list ([z (in-list bad)])
          (unknown-zone z where (append subject (list (if (eq? z from) 'from 'to)))))]
-      [(or (eq? from to) (member (cons from to) allowed)) '()]
+      ;; A shared zone to itself is a reorder and needs no rule. A per-player
+      ;; zone to itself (hand -> hand) is one player's zone to another's.
+      [(or (and (eq? from to) (shared? from)) (member (cons from to) allowed)) '()]
       [else
        (list (static-problem 'move-not-allowed
                              (format "the move ~a -> ~a (~a) is not one of ~a's allowed moves: ~a"
