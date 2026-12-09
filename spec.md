@@ -62,17 +62,25 @@ game: GoFish
     deal(7, deck, hand)
 
   turn:
+    if count(cards-in(my.hand)) == 0 and count(cards-in(deck)) > 0:
+      draw(1, deck, my)
     go_again = true
     while go_again and count(cards-in(my.hand)) > 0:
-      target = choose player from others
-      rank   = choose rank from values-of(rank, cards-in(my.hand))
-      asked  = cards-in(target.hand) where card.rank == rank
-      if count(asked) > 0:
-        move asked from target.hand to my.hand
-      else:
+      targets = others where count(cards-in(player.hand)) > 0
+      if count(targets) == 0:
         if count(cards-in(deck)) > 0:
           draw(1, deck, my)
         go_again = false
+      else:
+        target = choose player from targets
+        rank   = choose rank from values-of(rank, cards-in(my.hand))
+        asked  = cards-in(target.hand) where card.rank == rank
+        if count(asked) > 0:
+          move asked from target.hand to my.hand
+        else:
+          if count(cards-in(deck)) > 0:
+            draw(1, deck, my)
+          go_again = false
       move pairs-in(cards-in(my.hand)) from my.hand to my.pairs
 
   endCondition: count(cards-in(deck)) == 0 and all hands are empty, or turnLimit reached

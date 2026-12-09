@@ -22,6 +22,9 @@
          card-label
          option->string)
 
+;; (Built with zone-cards and zone-visible?, which look at every zone for the
+;; chooser without counting as the game's own use of a zone.)
+;;
 ;; player:  the player this view is for
 ;; players: all players, in index order
 ;; current: whose turn it is
@@ -45,8 +48,8 @@
         (current-player st)
         (turn-number st)
         (for/list ([r (in-list (zone-refs st))])
-          (define cs (cards-in st r))
-          (cons r (if (visible-to? st r p) cs (hidden-zone (length cs)))))
+          (define cs (zone-cards st r))
+          (cons r (if (zone-visible? st r p) cs (hidden-zone (length cs)))))
         (game-state-vars st)))
 
 ;; contents of one zone in a view: a list of cards or a hidden-zone
@@ -59,12 +62,12 @@
 (define (mask-options st p options)
   (define where-is
     (for*/hasheqv ([r (in-list (zone-refs st))]
-                   [c (in-list (cards-in st r))])
+                   [c (in-list (zone-cards st r))])
       (values (card-id c) r)))
   (define (hidden? o)
     (and (card? o)
          (let ([r (hash-ref where-is (card-id o) #f)])
-           (and r (not (visible-to? st r p))))))
+           (and r (not (zone-visible? st r p))))))
   (define total (for/sum ([o (in-list options)]) (if (hidden? o) 1 0)))
   (let loop ([os options] [k 0])
     (cond

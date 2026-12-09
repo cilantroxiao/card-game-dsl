@@ -13,7 +13,10 @@
          zone
          zone-refs
          check-zone-ref
+         check-zone-use
          cards-in
+         zone-cards
+         zone-visible?
          all-cards
          visible-to?
          zone-ref->string
@@ -114,13 +117,39 @@
                               owner (sub1 (length (game-state-players st))))]))
   r)
 
+;; Raise undeclared-zone if the game declares #:uses and r's zone isn't in it.
+(define (check-zone-use who st r)
+  (define u (game-def-uses (game-state-def st)))
+  (when (and u (not (memq (zone-ref-name r) (uses-all-zones u))))
+    (raise-card-game-error exn:card-game:undeclared-zone who
+                           "~a uses zone ~a, which its #:uses doesn't declare (declared zones: ~a)"
+                           (game-def-name (game-state-def st)) (zone-ref-name r)
+                           (if (null? (uses-all-zones u)) "none" (string-join (map ~a (uses-all-zones u)) ", "))))
+  r)
+
 ;; (zone st 'deck) or (zone st 'hand player-or-index) -> checked zone-ref
 (define (zone st name [owner #f])
-  (check-zone-ref 'zone st (zone-ref name (if (player? owner) (player-index owner) owner))))
+  (define r (check-zone-ref 'zone st (zone-ref name (if (player? owner) (player-index owner) owner))))
+  (check-zone-use 'zone st r))
 
 (define (cards-in st r)
   (check-zone-ref 'cards-in st r)
+  (check-zone-use 'cards-in st r)
   (hash-ref (game-state-zones st) r))
+
+;; For the runtime's own use (building a chooser's view): the cards in a zone
+;; and whether a player may see it, without enforcing #:uses.
+(define (zone-cards st r)
+  (check-zone-ref 'zone-cards st r)
+  (hash-ref (game-state-zones st) r))
+
+(define (zone-visible? st r viewer)
+  (check-zone-ref 'zone-visible? st r)
+  (define v (if (player? viewer) (player-index viewer) viewer))
+  (case (zone-decl-visibility (game-def-zone (game-state-def st) (zone-ref-name r)))
+    [(public) #t]
+    [(hidden) #f]
+    [(owner) (and v (equal? v (zone-ref-owner r)))]))
 
 ;; Every card in the game, zone by zone.
 (define (all-cards st)
@@ -133,11 +162,8 @@
 ;; see the cards in zone r?
 (define (visible-to? st r viewer)
   (check-zone-ref 'visible-to? st r)
-  (define v (if (player? viewer) (player-index viewer) viewer))
-  (case (zone-decl-visibility (game-def-zone (game-state-def st) (zone-ref-name r)))
-    [(public) #t]
-    [(hidden) #f]
-    [(owner) (and v (equal? v (zone-ref-owner r)))]))
+  (check-zone-use 'visible-to? st r)
+  (zone-visible? st r viewer))
 
 (define (zone-ref->string r)
   (if (zone-ref-owner r)

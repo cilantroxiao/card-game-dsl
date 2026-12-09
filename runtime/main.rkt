@@ -19,7 +19,8 @@
          "builtins.rkt"
          "loop.rkt"
          "view.rkt"
-         "choose.rkt")
+         "choose.rkt"
+         "check.rkt")
 
 (provide
  ;; errors
@@ -39,7 +40,11 @@
  make-game-def game-def? game-def-name game-def-deck-type
  game-def-min-players game-def-max-players game-def-zones
  game-def-allowed-moves game-def-initial-zone game-def-turn-limit game-def-vars
- move-allowed?
+ game-def-uses move-allowed?
+
+ ;; what a game's code uses, and the static check
+ make-uses uses? uses-zones uses-moves uses-attributes uses-deals
+ check-game (struct-out static-problem)
 
  ;; game state
  new-game game-state? game-state-def game-state-players

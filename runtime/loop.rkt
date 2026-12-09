@@ -9,11 +9,12 @@
 ;;           after setup)
 ;;   winner: state -> list of players (several for a shared win)
 ;;
+;; First it runs check-game, so a game with static errors never starts.
 ;; The loop stops when end? is true or the turn limit is reached, whichever
 ;; comes first. With #:seed, shuffles and default random choices are
 ;; repeatable. #:choosers gives each player a chooser (see choose.rkt).
 
-(require "game.rkt" "state.rkt" "turns.rkt")
+(require "deck-type.rkt" "game.rkt" "state.rkt" "turns.rkt" "check.rkt")
 
 (provide (struct-out game-result) run-game)
 
@@ -37,11 +38,16 @@
     (unless (and (list? ws) (andmap player? ws))
       (raise-result-error 'winner "(listof player?)" ws))
     (game-result st ws reason (turn-number st)))
-  (if seed
-      (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
-        (random-seed (modulo seed (expt 2 31)))
-        (play))
-      (play)))
+  (check-game def)
+  ;; While the game runs, card-ref only allows the attributes #:uses declares.
+  (parameterize ([current-declared-attributes
+                  (let ([u (game-def-uses def)])
+                    (and u (cons (game-def-name def) (map car (uses-attributes u)))))])
+    (if seed
+        (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
+          (random-seed (modulo seed (expt 2 31)))
+          (play))
+        (play))))
 
 (define (expect-state who v)
   (unless (game-state? v) (raise-result-error who "game-state?" v))

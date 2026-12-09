@@ -19,6 +19,7 @@
 ;; Errors, in the order they are checked:
 ;;   unknown-zone / unknown-player  from or to doesn't exist
 ;;   move-not-allowed               the game has no from -> to rule
+;;   undeclared-zone/-move          the game declares #:uses and this isn't in it
 ;;   empty-zone                     from is empty
 ;;   duplicate-card                 a card is listed twice
 ;;   card-not-in-zone               a card isn't in from
@@ -32,6 +33,21 @@
     (raise-card-game-error exn:card-game:move-not-allowed 'move
                            "~a does not allow moving cards from ~a to ~a"
                            (game-def-name def) (zone-ref-name from) (zone-ref-name to)))
+  ;; If the game declares #:uses, the zones and the move must be in it.
+  (check-zone-use 'move st from)
+  (check-zone-use 'move st to)
+  (define u (game-def-uses def))
+  (when (and u
+             (not (equal? from to))
+             (not (member (cons (zone-ref-name from) (zone-ref-name to)) (uses-all-moves u))))
+    (raise-card-game-error exn:card-game:undeclared-move 'move
+                           "~a moves cards from ~a to ~a, which its #:uses doesn't declare (declared moves: ~a)"
+                           (game-def-name def) (zone-ref-name from) (zone-ref-name to)
+                           (if (null? (uses-all-moves u))
+                               "none"
+                               (string-join (for/list ([m (in-list (uses-all-moves u))])
+                                              (format "~a -> ~a" (car m) (cdr m)))
+                                            ", "))))
   (define moving
     (cond
       [(card? cards) (list cards)]

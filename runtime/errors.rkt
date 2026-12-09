@@ -20,6 +20,11 @@
          (struct-out exn:card-game:undefined-name)
          (struct-out exn:card-game:no-options)
          (struct-out exn:card-game:bad-choice)
+         (struct-out exn:card-game:static)
+         (struct-out exn:card-game:undeclared)
+         (struct-out exn:card-game:undeclared-zone)
+         (struct-out exn:card-game:undeclared-move)
+         (struct-out exn:card-game:undeclared-attribute)
          raise-card-game-error
          raise-definition-error)
 
@@ -65,6 +70,17 @@
 ;; that matches none of them, a script that ran out, or no input left for a
 ;; human chooser.
 (struct exn:card-game:bad-choice exn:card-game ())
+
+;; Spec §4 static errors, found by check-game before a game starts. One
+;; exception carries every problem found: `problems` is a list of
+;; static-problem structs (check.rkt), each with a kind and a message.
+(struct exn:card-game:static exn:card-game (problems))
+
+;; The game's code used something its #:uses declaration doesn't list.
+(struct exn:card-game:undeclared exn:card-game ())
+(struct exn:card-game:undeclared-zone exn:card-game:undeclared ())
+(struct exn:card-game:undeclared-move exn:card-game:undeclared ())
+(struct exn:card-game:undeclared-attribute exn:card-game:undeclared ())
 
 ;; (raise-card-game-error exn-constructor who format-string arg ...)
 (define (raise-card-game-error make-exn who fmt . args)

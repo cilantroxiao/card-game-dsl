@@ -14,6 +14,7 @@
 
 (provide (struct-out card)
          card-ref
+         current-declared-attributes
          card->string
          (struct-out attribute-decl)
          (struct-out contains-entry)
@@ -35,12 +36,24 @@
 ;; ---------------------------------------------------------------------------
 ;; Cards
 
+;; #f, or (game-name . attribute names) while run-game runs a game that
+;; declares #:uses; card-ref then only reads those attributes.
+(define current-declared-attributes (make-parameter #f))
+
 (define (card-ref c name)
   (unless (card? c) (raise-argument-error 'card-ref "card?" c))
-  (hash-ref (card-attrs c) name
-            (λ ()
-              (raise-card-game-error exn:card-game:unknown-attribute 'card-ref
-                                     "~a has no attribute ~a" (card->string c) name))))
+  (define value
+    (hash-ref (card-attrs c) name
+              (λ ()
+                (raise-card-game-error exn:card-game:unknown-attribute 'card-ref
+                                       "~a has no attribute ~a" (card->string c) name))))
+  (define declared (current-declared-attributes))
+  (when (and declared (not (memq name (cdr declared))))
+    (raise-card-game-error exn:card-game:undeclared-attribute 'card-ref
+                           "~a reads attribute ~a, which its #:uses doesn't declare (declared attributes: ~a)"
+                           (car declared) name
+                           (if (null? (cdr declared)) "none" (string-join (map ~a (cdr declared)) ", "))))
+  value)
 
 ;; "card 12 (rank=K suit=hearts)"
 (define (card->string c)

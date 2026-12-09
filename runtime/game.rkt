@@ -17,6 +17,8 @@
          (struct-out player)
          (struct-out game-def)
          make-game-def
+         (struct-out uses)
+         make-uses
          game-def-zone
          move-allowed?)
 
@@ -27,8 +29,65 @@
 (struct zone-ref (name owner) #:transparent)
 (struct player (index name) #:transparent)
 (struct game-def (name deck-type min-players max-players zones allowed-moves initial-zone
-                  turn-limit vars)
+                  turn-limit vars uses)
   #:transparent)
+
+;; ---------------------------------------------------------------------------
+;; What a game's code uses
+;;
+;; (make-uses #:zones      '(deck hand pairs)
+;;            #:moves      '((deck . hand) (hand . pairs))
+;;            #:attributes '((rank) (color red blue))
+;;            #:deals      '((7 deck hand)))
+;;
+;;   zones:      names of zones the code touches
+;;   moves:      (from . to) zone-name pairs the code moves cards along.
+;;               Moving a zone to itself (shuffle, reordering) needs no entry.
+;;   attributes: one list per attribute the code reads: its name, then any
+;;               literal values the code compares against (may be none)
+;;   deals:      (count from to-zone-name) for each deal the code does
+;;
+;; Everything is plain quoted data, so a define-game macro can collect it from
+;; the program text and emit this call. A deal also counts as using its two
+;; zones and its from -> to move, and a move as using its two zones.
+;;
+;; check-game (check.rkt) checks the declaration against the game before it
+;; starts. While the game runs, the runtime raises an undeclared-... error if
+;; the code goes outside it.
+;;
+;; all-zones and all-moves are derived: every zone and move the declaration
+;; implies, used by the runtime to enforce it.
+(struct uses (zones moves attributes deals all-zones all-moves) #:transparent)
+
+(define (make-uses #:zones [zones '()] #:moves [moves '()] #:attributes [attributes '()]
+                   #:deals [deals '()])
+  (define (bad what v)
+    (raise-definition-error 'make-uses "~a must be ~a, got ~e" what
+                            (case what
+                              [("#:zones") "a list of zone names"]
+                              [("#:moves") "a list of (from . to) zone-name pairs"]
+                              [("#:attributes") "a list of (attribute value ...) lists"]
+                              [else "a list of (count from to) lists"])
+                            v))
+  (unless (and (list? zones) (andmap symbol? zones)) (bad "#:zones" zones))
+  (unless (and (list? moves)
+               (andmap (λ (m) (and (pair? m) (symbol? (car m)) (symbol? (cdr m)))) moves))
+    (bad "#:moves" moves))
+  (unless (and (list? attributes)
+               (andmap (λ (a) (and (list? a) (pair? a) (symbol? (car a)))) attributes))
+    (bad "#:attributes" attributes))
+  (unless (and (list? deals)
+               (andmap (λ (d) (and (list? d) (= (length d) 3)
+                                   (exact-nonnegative-integer? (first d))
+                                   (symbol? (second d)) (symbol? (third d))))
+                       deals))
+    (bad "#:deals" deals))
+  (define deal-moves (for/list ([d (in-list deals)]) (cons (second d) (third d))))
+  (define all-moves (remove-duplicates (append moves deal-moves)))
+  (define all-zones
+    (remove-duplicates (append zones (append* (for/list ([m (in-list all-moves)])
+                                                (list (car m) (cdr m)))))))
+  (uses zones moves attributes deals all-zones all-moves))
 
 ;; (make-zone 'hand 'owner 'per-player) -> zone-decl
 (define (make-zone name visibility scope)
@@ -55,10 +114,13 @@
 ;;   turn-limit:    the game loop stops after this many turns
 ;;   vars:          game variables and their starting values, as
 ;;                  (name . value) pairs, e.g. '((current_color . #f))
+;;   uses:          #f, or what the game's code uses (make-uses, below).
+;;                  Without it nothing is checked or enforced.
 (define (make-game-def name dt min-players max-players zones allowed-moves
                        #:initial-zone [initial-zone 'deck]
                        #:turn-limit [turn-limit 50]
-                       #:vars [vars '()])
+                       #:vars [vars '()]
+                       #:uses [declared #f])
   (unless (symbol? name)
     (raise-definition-error 'make-game-def "game name must be a symbol, got ~e" name))
   (unless (deck-type? dt)
@@ -107,8 +169,11 @@
   (define dup-var (check-duplicates (map car vars) eq?))
   (when dup-var
     (raise-definition-error 'make-game-def "game ~a declares variable ~a more than once" name dup-var))
+  (unless (or (not declared) (uses? declared))
+    (raise-definition-error 'make-game-def "game ~a: #:uses must come from make-uses, got ~e"
+                            name declared))
   (game-def name dt min-players max-players zones (remove-duplicates allowed-moves) initial-zone
-            turn-limit vars))
+            turn-limit vars declared))
 
 ;; zone-decl with that name, or #f
 (define (game-def-zone def name)
