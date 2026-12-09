@@ -24,17 +24,6 @@
 ;;     endCondition: a player has an empty hand, or turn limit (50)
 ;;     winner: fewest cards in hand
 ;;
-;; Where the spec leaves a detail open:
-;;   - draw2 makes the next player draw 2, wild4 makes them draw 4
-;;   - with 2 players, reverse also skips the other player (the same player
-;;     goes again), as in real Uno; the runtime's reverse-order only flips
-;;     the direction
-;;   - if the deck is still short after refilling (every other card is in
-;;     someone's hand), the player draws what there is
-;;   - the first card's only effect is its color, as the spec says
-;;
-;; What happens is reported through current-uno-log, as in Go Fish: messages
-;; for everyone have `to` = #f; drawn cards are only reported to the drawer.
 
 (require "../runtime/main.rkt")
 

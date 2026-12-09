@@ -19,24 +19,6 @@
 ;;     endCondition: deck empty and all hands empty, or turn limit (50)
 ;;     winner: most cards in pairs (ties: shared win)
 ;;
-;; One deviation: the spec's pairs-in puts down whole groups of 2 or more
-;; cards of a rank. That strands the fourth card of a rank whenever three go
-;; down together, so "all hands empty" can never happen and every such game
-;; only ends at the turn limit. Here cards go down two at a time: three 7s
-;; make one pair and one 7 stays in hand. (To follow the spec literally, make
-;; pairs-in return every group with 2 or more cards.)
-;;
-;; Following the spec:
-;;   - only players holding cards can be asked
-;;   - a player whose hand empties mid-turn stops asking (the empty-hand draw
-;;     only happens at the start of a turn)
-;;   - a failed ask with an empty deck draws nothing and ends the turn
-;;   - drawing the rank you asked for doesn't let you go again
-;;   - pairs are put down after every draw, including the draws above
-;;
-;; What happens is reported through current-go-fish-log, so a terminal game
-;; can show it. Messages for everyone have `to` = #f; a drawn card is only
-;; reported to the player who drew it.
 
 (require "../runtime/main.rkt")
 

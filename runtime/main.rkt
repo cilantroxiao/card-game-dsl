@@ -1,8 +1,7 @@
 #lang racket
 ;; Public API of the card-game runtime.
 ;;
-;; Plain structs and functions only, so the Rhombus surface syntax can expand
-;; into calls to these. Constructors that would skip validation (card,
+;; Plain structs and functions only. Constructors that would skip validation (card,
 ;; deck-type, game-def, game-state) are deliberately not exported; use
 ;; build-deck, make-deck-type, make-game-def and new-game instead.
 ;;
