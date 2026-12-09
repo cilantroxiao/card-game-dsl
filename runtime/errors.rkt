@@ -16,6 +16,8 @@
          (struct-out exn:card-game:empty-zone)
          (struct-out exn:card-game:card-not-in-zone)
          (struct-out exn:card-game:duplicate-card)
+         (struct-out exn:card-game:not-enough-cards)
+         (struct-out exn:card-game:undefined-name)
          raise-card-game-error
          raise-definition-error)
 
@@ -46,6 +48,14 @@
 (struct exn:card-game:card-not-in-zone exn:card-game ())
 ;; A move listed the same card twice (would otherwise duplicate it).
 (struct exn:card-game:duplicate-card exn:card-game ())
+
+;; deal or draw needed more cards than the zone has. A kind of empty-zone
+;; error, so handlers for empty-zone catch it too.
+(struct exn:card-game:not-enough-cards exn:card-game:empty-zone ())
+
+;; Spec §4 (static, checked at runtime for now): undefined name. Raised for a
+;; game variable the game didn't declare.
+(struct exn:card-game:undefined-name exn:card-game ())
 
 ;; (raise-card-game-error exn-constructor who format-string arg ...)
 (define (raise-card-game-error make-exn who fmt . args)

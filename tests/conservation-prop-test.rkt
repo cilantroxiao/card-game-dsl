@@ -1,13 +1,17 @@
 #lang racket
-;; Property-based tests (rackcheck) for move.
+;; Property-based tests (rackcheck).
 ;;
-;; Each test case picks a deck (standard52, uno, or a small synthetic deck), a
-;; game (Go Fish-shaped, Uno-shaped, or free-for-all), a player count within
-;; the game's bounds, and up to 150 random steps. harness.rkt turns each step
-;; into a move against the current state: about 80% valid moves of a random
-;; subset of a non-empty zone, about 20% moves that must be rejected (empty
-;; source, card not in source, rule not allowed or zone to itself, card listed
-;; twice, forged card).
+;; Scenario properties: each test case picks a deck (standard52, uno, or a small
+;; synthetic deck), a game (Go Fish-shaped, Uno-shaped, or free-for-all), a
+;; player count within the game's bounds, and up to 150 random steps.
+;; harness.rkt turns each step into an action against the current state:
+;;   - plain moves (valid, and ones that must be rejected: empty source, card
+;;     not in source, no such rule, card listed twice, forged card)
+;;   - moving a zone to itself (reorder)
+;;   - built-ins: shuffle, deal and draw (sometimes asking for more cards than
+;;     there are), moves of cards chosen with where, group-by and top-of,
+;;     top-of an empty zone
+;;   - turn changes: skip-next, reverse-order, end-turn
 ;;
 ;; On failure, rackcheck prints the shrunk inputs and this file prints the
 ;; failing step. To replay by hand:
@@ -21,8 +25,14 @@
 (define gen:synth (gen:tuple (gen:integer-in 1 3)
                              (gen:integer-in 1 4) (gen:integer-in 1 4) (gen:integer-in 1 4)
                              (gen:integer-in 1 3)))
+(define gen:turn-ops (gen:list (gen:integer-in 0 2) #:max-length 60))
 
-(define config (make-config #:tests 200))
+(define (check-passes config prop)
+  (set-box! last-failure #f)
+  (with-handlers ([exn:test? (λ (e)
+                               (eprintf "\nLast failing case:\n  ~a\n" (unbox last-failure))
+                               (raise e))])
+    (check-property config prop)))
 
 (define (scenario-property checks)
   (property ([deck-n gen:natural]
@@ -32,29 +42,48 @@
              [steps gen:steps])
     (scenario-passes? (make-scenario deck-n synth game-n players-n) steps checks)))
 
-(define (check-scenario-property checks)
-  (set-box! last-failure #f)
-  (with-handlers ([exn:test? (λ (e)
-                               (eprintf "\nLast failing scenario:\n  ~a\n" (unbox last-failure))
-                               (raise e))])
-    (check-property config (scenario-property checks))))
+;; ---------------------------------------------------------------------------
+;; Moves and built-ins
 
-(test-case "P1/P2 conservation: after any sequence of moves, every card is in exactly one zone and the multiset of cards is unchanged"
-  (check-scenario-property '(conservation)))
+(test-case "P1/P2 conservation: after any sequence of moves and built-in calls, every card is in exactly one zone and the multiset of cards is unchanged"
+  (check-passes (make-config #:tests 200) (scenario-property '(conservation))))
 
-(test-case "P3 invalid moves raise the right error, and valid moves never raise"
-  (check-scenario-property '(errors)))
+(test-case "P3 actions that must fail raise the right error, and the rest never raise"
+  (check-passes (make-config #:tests 200) (scenario-property '(errors))))
 
-(test-case "P4 a valid move only changes its two zones, putting the cards on top in order"
-  (check-scenario-property '(locality)))
+(test-case "P4 each action changes only what it should (moves: two zones, cards on top in order; shuffle: same cards; deal: n each from the top; turn changes: no zones)"
+  (check-passes (make-config #:tests 200) (scenario-property '(locality))))
+
+;; ---------------------------------------------------------------------------
+;; Turns and the game loop
+
+(test-case "turn order matches a direct model for 1-8 players and any sequence of skip-next, reverse-order and end-turn"
+  (check-passes (make-config #:tests 300)
+                (property ([n (gen:integer-in 1 8)]
+                           [ops gen:turn-ops])
+                  (turn-model-passes? n ops))))
+
+(test-case "run-game always stops by the turn limit, for the right reason, with every card still there"
+  (check-passes (make-config #:tests 100)
+                (property ([deck-n gen:natural]
+                           [synth gen:synth]
+                           [game-n gen:natural]
+                           [players-n gen:natural]
+                           [steps gen:steps]
+                           [seed gen:natural])
+                  (random-game-passes? (make-scenario deck-n synth game-n players-n) steps seed))))
+
+;; ---------------------------------------------------------------------------
 
 ;; Guard against the properties passing vacuously: make sure the step
-;; interpreter really produces every kind of move.
-(test-case "the generator exercises every kind of move"
+;; interpreter really produces every kind of action.
+(test-case "the generator exercises every kind of action"
   (define tally (make-hash))
-  (for ([seed (in-range 60)])
+  (for ([seed (in-range 80)])
     (define-values (deck-n synth game-n players-n steps) (random-inputs seed))
     (run-scenario (make-scenario deck-n synth game-n players-n) steps '() #:tally tally))
-  (for ([k (in-list '(valid empty-zone card-not-in-zone move-not-allowed
-                      duplicate-card forged-card))])
-    (check-true (> (hash-ref tally k 0) 0) (format "no ~a moves were generated" k))))
+  (for ([k (in-list '(valid empty-zone card-not-in-zone move-not-allowed duplicate-card
+                      forged-card reorder shuffle deal deal-too-many draw draw-too-many
+                      where-move group-move top-move top-of-empty
+                      skip-next reverse-order end-turn))])
+    (check-true (> (hash-ref tally k 0) 0) (format "no ~a actions were generated" k))))

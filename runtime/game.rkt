@@ -26,7 +26,8 @@
 (struct zone-decl (name visibility scope) #:transparent)
 (struct zone-ref (name owner) #:transparent)
 (struct player (index name) #:transparent)
-(struct game-def (name deck-type min-players max-players zones allowed-moves initial-zone)
+(struct game-def (name deck-type min-players max-players zones allowed-moves initial-zone
+                  turn-limit vars)
   #:transparent)
 
 ;; (make-zone 'hand 'owner 'per-player) -> zone-decl
@@ -45,11 +46,19 @@
                             name))
   (zone-decl name visibility scope))
 
-;; (make-game-def name deck-type min-players max-players zones allowed-moves [initial-zone])
+;; (make-game-def name deck-type min-players max-players zones allowed-moves
+;;                #:initial-zone 'deck #:turn-limit 50 #:vars '())
 ;;   zones:         list of zone-decls (from make-zone)
-;;   allowed-moves: list of (from-zone-name . to-zone-name) pairs
+;;   allowed-moves: list of (from-zone-name . to-zone-name) pairs. Moving a zone
+;;                  to itself (reordering it) is always allowed and needs no rule.
 ;;   initial-zone:  the shared zone that holds every card when the game starts
-(define (make-game-def name dt min-players max-players zones allowed-moves [initial-zone 'deck])
+;;   turn-limit:    the game loop stops after this many turns
+;;   vars:          game variables and their starting values, as
+;;                  (name . value) pairs, e.g. '((current_color . #f))
+(define (make-game-def name dt min-players max-players zones allowed-moves
+                       #:initial-zone [initial-zone 'deck]
+                       #:turn-limit [turn-limit 50]
+                       #:vars [vars '()])
   (unless (symbol? name)
     (raise-definition-error 'make-game-def "game name must be a symbol, got ~e" name))
   (unless (deck-type? dt)
@@ -88,7 +97,18 @@
   (unless (eq? (zone-decl-scope init-decl) 'shared)
     (raise-definition-error 'make-game-def "game ~a: the initial zone ~a must be shared, not per-player"
                             name initial-zone))
-  (game-def name dt min-players max-players zones (remove-duplicates allowed-moves) initial-zone))
+  (unless (exact-positive-integer? turn-limit)
+    (raise-definition-error 'make-game-def "game ~a: turn limit must be a positive integer, got ~e"
+                            name turn-limit))
+  (unless (and (list? vars) (andmap (λ (v) (and (pair? v) (symbol? (car v)))) vars))
+    (raise-definition-error 'make-game-def
+                            "game ~a: variables must be a list of (name . starting-value) pairs, got ~e"
+                            name vars))
+  (define dup-var (check-duplicates (map car vars) eq?))
+  (when dup-var
+    (raise-definition-error 'make-game-def "game ~a declares variable ~a more than once" name dup-var))
+  (game-def name dt min-players max-players zones (remove-duplicates allowed-moves) initial-zone
+            turn-limit vars))
 
 ;; zone-decl with that name, or #f
 (define (game-def-zone def name)

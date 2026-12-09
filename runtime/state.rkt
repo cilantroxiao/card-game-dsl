@@ -1,7 +1,8 @@
 #lang racket
-;; Game state: the players and the contents of every zone.
+;; Game state: the players, the contents of every zone, whose turn it is, and
+;; the game's variables.
 ;;
-;; State is immutable. `move` (move.rkt) returns a new state and leaves the old
+;; State is immutable. Every operation returns a new state and leaves the old
 ;; one untouched. Each zone holds an ordered list of cards; the front of the
 ;; list is the top of the zone.
 
@@ -15,13 +16,22 @@
          cards-in
          all-cards
          visible-to?
-         zone-ref->string)
+         zone-ref->string
+         get-var
+         set-var)
 
-;; zones: immutable hash from zone-ref to list of cards (top first)
-(struct game-state (def players zones) #:transparent)
+;; zones:     immutable hash from zone-ref to list of cards (top first)
+;; order:     player indices in seating order
+;; current:   index of the player whose turn it is
+;; direction: 1 (forward through `order`) or -1 (reversed)
+;; skips:     how many players the next end-turn passes over
+;; turn:      number of turns completed
+;; vars:      immutable hash of game variables
+(struct game-state (def players zones order current direction skips turn vars) #:transparent)
 
 ;; (new-game def n-players [names]) -> game-state with every card, in canonical
-;; order, in the game's initial zone and every other zone empty.
+;; order, in the game's initial zone and every other zone empty. Player 0 goes
+;; first, play goes forward, and the variables have their starting values.
 (define (new-game def n-players [names #f])
   (unless (game-def? def) (raise-argument-error 'new-game "game-def?" def))
   (unless (exact-nonnegative-integer? n-players)
@@ -44,7 +54,14 @@
               players
               (hash-set empty-zones
                         (zone-ref (game-def-initial-zone def) #f)
-                        (build-deck (game-def-deck-type def)))))
+                        (build-deck (game-def-deck-type def)))
+              (range n-players)
+              0
+              1
+              0
+              0
+              (for/hasheq ([v (in-list (game-def-vars def))])
+                (values (car v) (cdr v)))))
 
 ;; Every concrete zone, in declaration order, per-player zones by player index.
 (define (enumerate-zone-refs def players)
@@ -110,3 +127,25 @@
   (if (zone-ref-owner r)
       (format "~a of player ~a" (zone-ref-name r) (zone-ref-owner r))
       (format "~a" (zone-ref-name r))))
+
+;; ---------------------------------------------------------------------------
+;; Game variables: only names the game declared can be read or set.
+
+(define (get-var st name)
+  (unless (game-state? st) (raise-argument-error 'get-var "game-state?" st))
+  (hash-ref (game-state-vars st) name (λ () (undefined-var 'get-var st name))))
+
+;; -> new state with the variable changed
+(define (set-var st name value)
+  (unless (game-state? st) (raise-argument-error 'set-var "game-state?" st))
+  (unless (hash-has-key? (game-state-vars st) name)
+    (undefined-var 'set-var st name))
+  (struct-copy game-state st [vars (hash-set (game-state-vars st) name value)]))
+
+(define (undefined-var who st name)
+  (define def (game-state-def st))
+  (define declared (map car (game-def-vars def)))
+  (raise-card-game-error exn:card-game:undefined-name who
+                         "~a has no game variable ~a (declared: ~a)"
+                         (game-def-name def) name
+                         (if (null? declared) "none" (string-join (map ~a declared) ", "))))

@@ -1,5 +1,6 @@
 #lang racket
-;; move: the only operation that changes where cards are.
+;; move: the only operation that changes where cards are. Every built-in that
+;; moves cards (shuffle, deal, draw) goes through it.
 
 (require "errors.rkt" "deck-type.rkt" "game.rkt" "state.rkt")
 
@@ -10,11 +11,14 @@
 ;;   cards: a card or a list of cards, all of which must be in `from`.
 ;;   The cards are removed from `from` (the rest keep their order) and placed on
 ;;   top of `to` in the order given, so the first card listed ends up on top.
+;;   If `from` and `to` are the same zone, this reorders it: the listed cards
+;;   go to the top in the order given. That needs no rule in the game, since
+;;   no card changes zone; shuffle is built on it.
 ;;   Moving an empty list is a no-op (after checking the zones and the rule).
 ;;
 ;; Errors, in the order they are checked:
 ;;   unknown-zone / unknown-player  from or to doesn't exist
-;;   move-not-allowed               from = to, or the game has no from -> to rule
+;;   move-not-allowed               the game has no from -> to rule
 ;;   empty-zone                     from is empty
 ;;   duplicate-card                 a card is listed twice
 ;;   card-not-in-zone               a card isn't in from
@@ -23,10 +27,8 @@
   (check-zone-ref 'move st from)
   (check-zone-ref 'move st to)
   (define def (game-state-def st))
-  (when (equal? from to)
-    (raise-card-game-error exn:card-game:move-not-allowed 'move
-                           "cannot move cards from ~a to itself" (zone-ref->string from)))
-  (unless (move-allowed? def (zone-ref-name from) (zone-ref-name to))
+  (unless (or (equal? from to)
+              (move-allowed? def (zone-ref-name from) (zone-ref-name to)))
     (raise-card-game-error exn:card-game:move-not-allowed 'move
                            "~a does not allow moving cards from ~a to ~a"
                            (game-def-name def) (zone-ref-name from) (zone-ref-name to)))
@@ -58,8 +60,9 @@
                              "~a is not in ~a" (card->string c) (zone-ref->string from))))
   (define moving-ids (for/hasheqv ([c (in-list moving)]) (values (card-id c) #t)))
   (define zones (game-state-zones st))
-  (define new-src (filter (λ (c) (not (hash-ref moving-ids (card-id c) #f))) src))
-  (define new-dst (append moving (hash-ref zones to)))
-  (game-state (game-state-def st)
-              (game-state-players st)
-              (hash-set (hash-set zones from new-src) to new-dst)))
+  (define remaining (filter (λ (c) (not (hash-ref moving-ids (card-id c) #f))) src))
+  (define new-zones
+    (if (equal? from to)
+        (hash-set zones from (append moving remaining))
+        (hash-set (hash-set zones from remaining) to (append moving (hash-ref zones to)))))
+  (struct-copy game-state st [zones new-zones]))

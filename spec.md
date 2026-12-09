@@ -83,7 +83,7 @@ game: Simplified Uno
   players: min 2, max 10
   deck-type: uno
   zones: deck (hidden), discard (public), hand (owner),
-  allowed moves: deck -> hand, hand -> discard, discard -> deck
+  allowed moves: deck -> hand, hand -> discard, discard -> deck, deck -> discard
   state:
     current_color: color
 

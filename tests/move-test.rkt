@@ -109,9 +109,21 @@
   (define st1 (move st0 c0 deck (hand 0)))
   (check-exn exn:card-game:move-not-allowed? (λ () (move st0 c0 deck (pairs 0))))
   (check-exn exn:card-game:move-not-allowed? (λ () (move st1 c0 (hand 0) deck)))
-  (check-exn exn:card-game:move-not-allowed? (λ () (move st1 c0 (hand 0) (hand 0))))
   ;; checked even for an empty list of cards
   (check-exn exn:card-game:move-not-allowed? (λ () (move st0 '() deck (pairs 0)))))
+
+(test-case "moving a zone to itself reorders it, with no rule needed"
+  (check-false (move-allowed? gf 'deck 'deck))
+  (define st1 (move st0 (list c2 c0) deck deck))
+  (check-equal? (take (cards-in st1 deck) 4) (list c2 c0 c1 (fourth deck0)))
+  (check-equal? (length (cards-in st1 deck)) 52)
+  ;; a per-player zone to itself too
+  (define st2 (move (move (move st0 c0 deck (hand 0)) c1 deck (hand 0)) c0 (hand 0) (hand 0)))
+  (check-equal? (cards-in st2 (hand 0)) (list c0 c1))
+  ;; the same checks apply
+  (check-exn exn:card-game:empty-zone? (λ () (move st0 c0 (hand 0) (hand 0))))
+  (check-exn exn:card-game:card-not-in-zone? (λ () (move st2 c2 (hand 0) (hand 0))))
+  (check-exn exn:card-game:duplicate-card? (λ () (move st0 (list c0 c0) deck deck))))
 
 (test-case "moving from an empty zone"
   (check-exn exn:card-game:empty-zone? (λ () (move st0 c0 (hand 0) (hand 1)))))

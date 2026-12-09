@@ -5,13 +5,19 @@
 ;; into calls to these. Constructors that would skip validation (card,
 ;; deck-type, game-def, game-state) are deliberately not exported; use
 ;; build-deck, make-deck-type, make-game-def and new-game instead.
+;;
+;; Note: shuffle, count and group-by replace Racket's functions of the same
+;; name in any module that requires this one.
 
 (require "errors.rkt"
          "deck-type.rkt"
          "decks.rkt"
          "game.rkt"
          "state.rkt"
-         "move.rkt")
+         "move.rkt"
+         "turns.rkt"
+         "builtins.rkt"
+         "loop.rkt")
 
 (provide
  ;; errors
@@ -30,9 +36,22 @@
  player? player-index player-name
  make-game-def game-def? game-def-name game-def-deck-type
  game-def-min-players game-def-max-players game-def-zones
- game-def-allowed-moves game-def-initial-zone move-allowed?
+ game-def-allowed-moves game-def-initial-zone game-def-turn-limit game-def-vars
+ move-allowed?
 
  ;; game state
  new-game game-state? game-state-def game-state-players
  zone zone-refs cards-in all-cards visible-to? zone-ref->string
- move)
+ get-var set-var
+ move
+
+ ;; turns
+ current-player others next-player skip-next reverse-order end-turn
+ turn-order play-direction turn-number turn-limit-reached?
+
+ ;; built-ins
+ shuffle deal draw count top-of where group-by values-of
+
+ ;; game loop
+ run-game
+ game-result? game-result-state game-result-winners game-result-reason game-result-turns)
